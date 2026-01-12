@@ -9,6 +9,7 @@ services:
       - postgres
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/ai_code_agent
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
 
   postgres:
     image: pgvector/pgvector:pg16
