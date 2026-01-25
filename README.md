@@ -1,4 +1,4 @@
-# 🤖 AI Code Agent
+# 🤖 CodeBaseQA
 
 > **Production-ready AI backend for semantic code search and question-answering using RAG (Retrieval-Augmented Generation)**
 
@@ -11,7 +11,7 @@
 
 ## 🎯 Overview
 
-**AI Code Agent** is a semantic code search engine that enables developers to query codebases using natural language. Built with production-grade architecture, it combines vector embeddings, similarity search, and LLM generation to answer questions about code with source citations.
+**CodeBaseQA** is a semantic code search engine that enables developers to query codebases using natural language. Built with production-grade architecture, it combines vector embeddings, similarity search, and LLM generation to answer questions about code with source citations.
 
 ### Key Features
 
@@ -35,8 +35,8 @@
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/yourusername/ai-code-agent.git
-   cd ai-code-agent
+   git clone https://github.com/yourusername/CodeBaseQA.git
+   cd CodeBaseQA
    ```
 
 2. **Set up environment variables**
@@ -88,6 +88,58 @@ curl -X POST http://localhost:8000/search \
 
 ---
 
+## 📋 Sample Output
+
+### Ingest Response
+```json
+{
+  "repo_name": "pallets/flask",
+  "chunk_count": 1416,
+  "status": "ingested_with_embeddings"
+}
+```
+
+### Search Response
+```json
+{
+  "query": "authentication middleware",
+  "repo_name": "pallets/flask",
+  "top_k": 5,
+  "results": [
+    {
+      "file_path": "src/flask/app.py",
+      "chunk_id": 42,
+      "content": "def authenticate_user(request):\n    # Authentication logic here...",
+      "distance": 0.85,
+      "similarity": 0.15
+    }
+  ]
+}
+```
+
+### RAG Question-Answering Response
+```json
+{
+  "repo_name": "pallets/flask",
+  "question": "How does Flask handle routing?",
+  "answer": "Flask routes are defined using decorators by using the `@app.route(\"/\")` syntax, where the route is specified as an argument to the decorator. This is equivalent to defining a function and then calling `app.add_url_rule(\"/\", view_func=index)` to register the route manually.",
+  "sources": [
+    {
+      "file_path": "src/flask/sansio/scaffold.py",
+      "chunk_id": 33,
+      "distance": 0.98
+    },
+    {
+      "file_path": "src/flask/cli.py",
+      "chunk_id": 82,
+      "distance": 0.99
+    }
+  ]
+}
+```
+
+---
+
 ## 📡 API Endpoints
 
 | Method | Endpoint | Description |
@@ -104,24 +156,7 @@ Once running, visit: **http://localhost:8000/docs** for Swagger UI
 
 ---
 
-## 🏗️ Architecture
-
-```
-┌─────────────────┐
-│   FastAPI App   │  ← RESTful API endpoints
-│   (Port 8000)   │
-└────────┬────────┘
-         │
-    ┌────┴────┐
-    │         │
-┌───▼───┐ ┌──▼──────┐
-│Postgres│ │ OpenAI  │
-│+pgvector│ │  API   │
-│(Port 5432)│ │        │
-└─────────┘ └─────────┘
-```
-
-### Tech Stack
+## 🏗️ Tech Stack
 
 **Backend:**
 - Python 3.11 with async/await
@@ -195,7 +230,7 @@ Once running, visit: **http://localhost:8000/docs** for Swagger UI
 ## 📁 Project Structure
 
 ```
-ai-code-agent/
+CodeBaseQA/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py          # FastAPI app & API endpoints
