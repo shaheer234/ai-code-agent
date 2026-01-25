@@ -110,8 +110,8 @@ curl -X POST http://localhost:8000/search \
       "file_path": "src/flask/app.py",
       "chunk_id": 42,
       "content": "def authenticate_user(request):\n    # Authentication logic here...",
-      "distance": 0.85,
-      "similarity": 0.15
+      "similarity": 0.15,
+      "distance": 0.85
     }
   ]
 }
@@ -321,9 +321,9 @@ This project is open source and available under the [MIT License](LICENSE).
 
 ## 👤 Author
 
-**Your Name**
-- GitHub: [@yourusername](https://github.com/yourusername)
-- LinkedIn: [Your LinkedIn](https://linkedin.com/in/yourprofile)
+**Shaheer Imran**
+- GitHub: [@shaheer234](https://github.com/shaheer234)
+- LinkedIn: [shaheer-imran-](https://www.linkedin.com/in/shaheer-imran-/)
 
 ---
 
