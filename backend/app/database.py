@@ -80,6 +80,19 @@ async def create_schema():
             )
         """)
         
+        # Add embedding column if it doesn't exist (migration for existing databases)
+        await conn.execute("""
+            DO $$ 
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns 
+                    WHERE table_name = 'code_chunks' AND column_name = 'embedding'
+                ) THEN
+                    ALTER TABLE code_chunks ADD COLUMN embedding VECTOR(1536);
+                END IF;
+            END $$;
+        """)
+        
         # Create index for faster repo queries
         await conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_code_chunks_repo 
@@ -88,9 +101,21 @@ async def create_schema():
         
         # Create vector similarity index for fast nearest neighbor search
         # Using HNSW (Hierarchical Navigable Small World) algorithm
+        # Only create if embedding column exists and index doesn't exist
         await conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_code_chunks_embedding 
-            ON code_chunks USING hnsw (embedding vector_cosine_ops)
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns 
+                    WHERE table_name = 'code_chunks' AND column_name = 'embedding'
+                ) AND NOT EXISTS (
+                    SELECT 1 FROM pg_indexes 
+                    WHERE indexname = 'idx_code_chunks_embedding'
+                ) THEN
+                    CREATE INDEX idx_code_chunks_embedding 
+                    ON code_chunks USING hnsw (embedding vector_cosine_ops);
+                END IF;
+            END $$;
         """)
 
 
@@ -117,28 +142,37 @@ async def insert_chunks(chunks: List[Dict[str, any]]) -> int:
         Number of chunks inserted
     """
     async with _pool.acquire() as conn:
-        # Use UPSERT to handle re-ingestion of the same repo
-        # ON CONFLICT will update existing chunks instead of failing
-        inserted = await conn.executemany("""
-            INSERT INTO code_chunks (repo_name, file_path, chunk_id, content, embedding)
-            VALUES ($1, $2, $3, $4, $5)
-            ON CONFLICT (repo_name, file_path, chunk_id) 
-            DO UPDATE SET 
-                content = EXCLUDED.content,
-                embedding = EXCLUDED.embedding,
-                created_at = CURRENT_TIMESTAMP
-        """, [
-            (
+        # Insert chunks one by one to handle vector type properly
+        # asyncpg needs explicit casting for vector types
+        inserted_count = 0
+        
+        for chunk in chunks:
+            embedding = chunk.get("embedding")
+            
+            if embedding:
+                # Convert list to string format for pgvector: '[0.1,0.2,0.3]'
+                embedding_str = '[' + ','.join(str(x) for x in embedding) + ']'
+            else:
+                embedding_str = None
+            
+            await conn.execute("""
+                INSERT INTO code_chunks (repo_name, file_path, chunk_id, content, embedding)
+                VALUES ($1, $2, $3, $4, $5::vector)
+                ON CONFLICT (repo_name, file_path, chunk_id) 
+                DO UPDATE SET 
+                    content = EXCLUDED.content,
+                    embedding = EXCLUDED.embedding,
+                    created_at = CURRENT_TIMESTAMP
+            """, 
                 chunk["repo_name"],
                 chunk["file_path"],
                 chunk["chunk_id"],
                 chunk["text"],
-                chunk.get("embedding")  # Optional embedding
+                embedding_str
             )
-            for chunk in chunks
-        ])
+            inserted_count += 1
         
-        return len(chunks)
+        return inserted_count
 
 
 async def get_chunks_by_repo(
@@ -229,6 +263,9 @@ async def similarity_search(
         List of most similar chunks with metadata and similarity scores
     """
     async with _pool.acquire() as conn:
+        # Convert embedding list to string format for pgvector
+        embedding_str = '[' + ','.join(str(x) for x in query_embedding) + ']'
+        
         rows = await conn.fetch("""
             SELECT 
                 id,
@@ -242,7 +279,7 @@ async def similarity_search(
             WHERE repo_name = $2 AND embedding IS NOT NULL
             ORDER BY embedding <-> $1::vector
             LIMIT $3
-        """, query_embedding, repo_name, top_k)
+        """, embedding_str, repo_name, top_k)
         
         return [dict(row) for row in rows]
 

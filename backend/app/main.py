@@ -12,6 +12,7 @@ from app.database import (
     similarity_search
 )
 from app.embeddings import generate_embedding, generate_embeddings_batch
+from app.rag import answer_question
 
 
 @asynccontextmanager
@@ -40,6 +41,12 @@ class IngestRequest(BaseModel):
 class SearchRequest(BaseModel):
     repo_name: str
     query: str
+    top_k: int = 5
+
+
+class AskRequest(BaseModel):
+    repo_name: str
+    question: str
     top_k: int = 5
 
 
@@ -205,4 +212,66 @@ async def search(request: SearchRequest):
             for r in results
         ]
     }
+
+
+@app.post("/ask")
+async def ask(request: AskRequest):
+    """
+    Answer questions about a codebase using Retrieval-Augmented Generation (RAG).
+    
+    This endpoint combines semantic search with LLM generation:
+    1. Retrieves relevant code chunks using vector similarity
+    2. Assembles a grounded prompt with retrieved context
+    3. Generates an answer using OpenAI Chat Completions
+    4. Returns answer + source chunks used
+    
+    Key features:
+    - Answers questions using actual code from the repository
+    - Prevents hallucinations by grounding in retrieved chunks
+    - Returns source citations for transparency
+    
+    Example questions:
+    - "How does authentication work in this codebase?"
+    - "Where is error handling implemented?"
+    - "What is the main entry point of the application?"
+    
+    Args:
+        repo_name: Repository to query (e.g., "pallets/flask")
+        question: Natural language question about the codebase
+        top_k: Number of chunks to retrieve for context (default 5)
+        
+    Returns:
+        Dictionary with:
+        - answer: Generated answer (grounded in retrieved code)
+        - sources: List of source chunks with file_path, chunk_id, distance (lower = more similar)
+    """
+    # Verify repository exists
+    stats = await get_repo_stats(request.repo_name)
+    if not stats:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Repository '{request.repo_name}' not found"
+        )
+    
+    try:
+        # Call RAG function to generate answer
+        result = await answer_question(
+            repo_name=request.repo_name,
+            question=request.question,
+            top_k=request.top_k
+        )
+        
+        return {
+            "repo_name": request.repo_name,
+            "question": request.question,
+            "answer": result["answer"],
+            "sources": result["sources"]
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error generating answer: {str(e)}"
+        )
 

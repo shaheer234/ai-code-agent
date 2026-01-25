@@ -181,3 +181,4 @@ Ready for:
 - Multi-repo search
 - Hybrid search (keyword + semantic)
 
+

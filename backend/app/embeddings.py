@@ -99,3 +99,4 @@ def generate_embeddings_batch(texts: List[str]) -> List[List[float]]:
     # Extract embeddings in order
     return [item.embedding for item in response.data]
 
+
